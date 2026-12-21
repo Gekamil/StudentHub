@@ -1,4 +1,4 @@
-import { idToken } from './firebase'
+import { authReady, idToken } from './firebase'
 export const RENDER_BACKEND_URL = 'https://freestudentapphub.onrender.com'
 
 export function getApiBase() {
@@ -34,15 +34,17 @@ export const API_BASE = getApiBase()
 // WhatsApp solo responde a su dueño: cada llamada lleva la sesión
 const call = async (path, o = {}) => fetch(API_BASE + path, { ...o, headers: { ...o.headers, Authorization: `Bearer ${(await idToken()) || ''}` } })
 
-export async function getBaileysStatus() {
+async function waRequest(action, options = {}) {
   try {
-    const res = await call(`/api/baileys/status`)
-    if (res.ok) {
-      return await res.json()
-    }
-  } catch (e) {}
-  return null
+    await authReady()
+    if (!await idToken()) return {http:401}
+    const res = await call('/api/baileys/'+action, {...options,cache:'no-store',signal:AbortSignal.timeout(60000)})
+    if (!res.ok) return {http:res.status}
+    return await res.json()
+  } catch { return {status:'unavailable'} }
 }
+
+export const getBaileysStatus = () => waRequest('status')
 
 export async function requestBaileysConnect(phoneNumber = null, forceRefresh = false) {
   try {
@@ -58,29 +60,10 @@ export async function requestBaileysConnect(phoneNumber = null, forceRefresh = f
   return { status: 'connecting', qrCode: null, pairingCode: null }
 }
 
-export async function requestBaileysPairingCode(phoneNumber, forceRefresh = false) {
-  try {
-    const res = await call(`/api/baileys/pairing-code`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ phoneNumber, forceRefresh }),
-    })
-    if (res.ok) {
-      return await res.json()
-    }
-  } catch (e) {}
-  return { status: 'connecting', pairingCode: null }
-}
-
-export async function requestBaileysDisconnect() {
-  try {
-    const res = await call(`/api/baileys/disconnect`, { method: 'POST' })
-    if (res.ok) {
-      return await res.json()
-    }
-  } catch (e) {}
-  return { status: 'disconnected', qrCode: null, pairingCode: null }
-}
+export const requestBaileysPairingCode = (phoneNumber, forceRefresh=false) => waRequest('pairing-code',{
+  method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({phoneNumber,forceRefresh})
+})
+export const requestBaileysDisconnect = () => waRequest('disconnect',{method:'POST'})
 
 export async function getBaileysRecentTasks() {
   try {
@@ -135,17 +118,7 @@ export async function testBaileysChat(text) {
   }
 }
 
-export async function triggerMidnightBriefing() {
-  try {
-    const res = await call(`/api/baileys/trigger-midnight-briefing`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-    })
-    return await res.json()
-  } catch (e) {
-    return { success: false, error: e.message }
-  }
-}
+export const triggerMidnightBriefing = () => waRequest('trigger-midnight-briefing',{method:'POST'})
 
 export async function deleteBaileysTask(id) {
   try {

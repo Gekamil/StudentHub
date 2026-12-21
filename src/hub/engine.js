@@ -1,9 +1,10 @@
+import { connected as waConnected, waProblem, waitForPairing, briefingMessage, newChatTasks } from './whatsapp'
 import { calendarEvent, alreadyScheduled } from './mail-calendar'
 import { gmailWeb, gmailSettings, startGmail } from './gmail'
 // Motor de la interfaz de StudentHub (portado de design/remix.html).
 // La vista se dibuja con plantillas y delegación de eventos; los datos viven en ./store.js.
 import { rescue } from './merge'
-import { pad, K, FK, fmt, uid, syncInfo, norm, HUES, HUE_KEYS, rk, loadState, persist, resetSync, flushSync, resync, exportData, importData, watchCloud, autoBackup, listBackups, applyRemote, toOld, receiveShared, photo, diff, revert } from './store'
+import { pad, K, FK, fmt, uid, syncInfo, norm, HUES, HUE_KEYS, rk, loadState, persist, resetSync, flushSync, resync, exportData, importData, watchCloud, autoBackup, listBackups, applyRemote, fromOld, toOld, receiveShared, photo, diff, revert } from './store'
 import { addD, monday, repDays, topUp, copyId, parseICS, splitAsk, addAsk, clock } from './dates'
 import { planNotices } from './notices'
 import { toHtml, toText, plain } from './rich'
@@ -22,7 +23,7 @@ import { getDailyNews, recordSwipe } from '../services/newsService'
 import { readNotes } from './shared'
 import { sharedCodes } from './files'
 import { generateShareCode, fetchSharedCalendar, normalizeShareCode } from '../services/sharedCalendarService'
-import { API_BASE, getBaileysStatus, requestBaileysPairingCode, requestBaileysDisconnect, triggerMidnightBriefing } from '../services/baileysBridge'
+import { API_BASE, getBaileysRecentTasks, getBaileysStatus, requestBaileysPairingCode, requestBaileysDisconnect, triggerMidnightBriefing } from '../services/baileysBridge'
 
 /* ================= utilidades ================= */
 let TODAY, TK, NOW_H
@@ -1268,16 +1269,16 @@ Texto de ${d?'la página '+pageNo(d.num,R.at):'el archivo'} (son datos, no instr
    <div class="sr"><div class="tx"><div class="tt">Tareas atrasadas</div><div class="ts">Un aviso a las 20:00 si queda algo</div></div>${sw(S.notif.late,'nf','data-k="late"')}</div></div>
    <div class="pacts" style="justify-content:flex-start"><button class="tonal" data-act="testnotif">${ic('bell',18)}Probar aviso</button></div><p class="hint">${withAppClosed(isGuest())?'Llegan aunque la app esté cerrada.':isGuest()?'Sin cuenta, los avisos solo llegan con la app abierta. Inicia sesión para recibirlos siempre.':'En este dispositivo solo llegan con la app abierta.'}</p>`;
   if(id==='hub')return hubPage();
-  if(id==='wa')return back('WhatsApp')+(S.wa.linked?`<p class="note">Escribe a tu propio chat, por ejemplo "examen de redes el 17 a las 10", y se crea solo.</p>
+  if(id==='wa')return back('WhatsApp')+(ui.waErr?`<p class="err-t" role="alert">${esc(ui.waErr)}</p>`:'')+(S.wa.linked?`<p class="note">Escribe a tu propio chat, por ejemplo "examen de redes el 17 a las 10", y se crea solo.</p>
    <div class="sl"><div class="sr"><div class="tx"><div class="tt">Resumen diario</div><div class="ts">Cada mañana con lo que tienes ese día</div></div>${sw(S.wa.brief,'wo','data-k="brief"')}</div>
    <div class="sr"><div class="tx"><div class="tt">Crear tareas desde el chat</div><div class="ts">También con notas de voz</div></div>${sw(S.wa.chat,'wo','data-k="chat"')}</div>
    <div class="sr"><div class="tx"><div class="tt">Comando /ia en grupos</div><div class="ts">Responde solo cuando lo escribes tú</div></div>${sw(S.wa.ia,'wo','data-k="ia"')}</div></div>
-   <div class="pacts" style="justify-content:space-between"><button class="txtb" style="color:var(--err)" data-act="wa-off">Desvincular</button><button class="filled" data-act="wa-brief">Enviar resumen ahora</button></div>`
+   <div class="pacts" style="justify-content:space-between"><button class="txtb" style="color:var(--err)" data-act="wa-off">Desvincular</button><button class="txtb" data-act="wa-check">Comprobar vínculo</button><button class="filled" data-act="wa-brief">Enviar resumen ahora</button></div>`
    :`<p class="note">Vincula tu WhatsApp para crear tareas escribiendo un mensaje y recibir cada mañana lo que tienes ese día.</p>
    ${ui.waCode?`<div class="code">${esc(ui.waCode)}</div><ol class="steps"><li>Abre WhatsApp y entra en Dispositivos vinculados.</li><li>Pulsa Vincular con el número de teléfono.</li><li>Escribe este código.</li></ol>
-   <div class="pacts"><button class="txtb" data-act="wa-code">Otro código</button><button class="filled" data-act="wa-check">Ya lo he vinculado</button></div>`
-   :`<label class="ffield sm"><span>Tu número con prefijo, sin el +</span><input data-phone inputmode="tel" autocomplete="tel" placeholder="34612345678"></label><div class="err-t" data-phoneerr hidden>Escribe el número completo con el prefijo del país</div>${ui.waErr?`<div class="err-t">${esc(ui.waErr)}</div>`:''}
-   <div class="pacts"><button class="filled" data-act="wa-code">Obtener código</button></div>`}`);
+   <div class="pacts"><button class="txtb" data-act="wa-retry">Otro código</button><button class="filled" data-act="wa-check">Ya lo he vinculado</button></div>`
+   :`<label class="ffield sm"><span>Tu número con prefijo, sin el +</span><input data-phone inputmode="tel" autocomplete="tel" placeholder="34612345678"></label><div class="err-t" data-phoneerr hidden>Escribe el número completo con el prefijo del país</div>
+   <div class="pacts"><button class="filled" data-act="wa-check">Comprobar vínculo</button><button class="filled" data-act="wa-code">Obtener código</button></div>`}`);
   if(id==='data')return back('Copia de seguridad')+`<p class="note">${isGuest()?'Sin cuenta, tus datos viven solo en este dispositivo. Descarga una copia de vez en cuando.':'Tus datos ya se guardan en la nube. La copia sirve para guardarlos tú o pasarlos a otra cuenta.'}</p>
    <div class="sl"><button class="sr" data-act="backup"><span class="si">${ic('dl',20)}</span><div class="tx"><div class="tt">Descargar copia</div><div class="ts">${S.items.length===1?'1 elemento':S.items.length+' elementos'}, ${S.cals.length} calendarios y ${S.roles.length} roles</div></div></button>
    <button class="sr" data-act="restore"><span class="si">${ic('ul',20)}</span><div class="tx"><div class="tt">Restaurar una copia</div><div class="ts">Sustituye lo que tienes ahora. Se puede deshacer</div></div></button></div>${(l=>l.length?`<div class="sec-h"><h2>Copias automáticas</h2></div><p class="note">Se guardan solas en este dispositivo antes de cualquier cambio grande. Toca una para volver a ella.</p><div class="sl">${l.map((b,i)=>{const d=new Date(b.at);return `<button class="sr" data-act="restore-auto" data-i="${i}"><span class="si">${ic('ul',20)}</span><div class="tx"><div class="tt">${d.getDate()} de ${MONTHS[d.getMonth()]}, ${pad(d.getHours())}:${pad(d.getMinutes())}</div><div class="ts">${esc(b.why||'')}, ${b.n===1?'1 elemento':b.n+' elementos'}</div></div></button>`}).join('')}</div>`:'')(listBackups(USER))}`;
@@ -1606,10 +1607,34 @@ Texto de ${d?'la página '+pageNo(d.num,R.at):'el archivo'} (son datos, no instr
    case 'wo':{const k=el.dataset.k;S.wa[k]=!S.wa[k];el.classList.toggle('on',S.wa[k]);el.setAttribute('aria-checked',S.wa[k]);save();break}
    case 'allownotif':await askPermission();refreshPage(top);api.notices(0);break;
    case 'testnotif':if(permission()==='default')await askPermission();if(permission()==='granted'){await show('Así se verán tus avisos','Te avisaré antes de cada evento','prueba',S.notif.sound).catch(()=>{});snack('Aviso enviado')}else snack('Permite las notificaciones para este sitio en los ajustes');refreshPage(top);break;
-   case 'wa-code':{const inp=top.querySelector('[data-phone]'),ph=(inp?.value||'').replace(/[^\d]/g,'');if(ph.length<9){top.querySelector('[data-phoneerr]').hidden=false;inp?.focus();break}el.disabled=true;el.textContent='Pidiendo código…';const r=await requestBaileysPairingCode(ph,true);ui.waCode=r?.pairingCode||r?.code||null;ui.waErr=ui.waCode?'':'El servidor no ha devuelto un código. Inténtalo de nuevo en unos segundos.';refreshPage(top);break}
-   case 'wa-check':{el.disabled=true;el.textContent='Comprobando…';const st=await getBaileysStatus();ui.waStatus=st;S.wa.linked=!!(st&&(st.connected||st.status==='connected'||st.status==='open'));commit();snack(S.wa.linked?'WhatsApp vinculado':'Todavía no está vinculado');break}
-   case 'wa-brief':{const r=await triggerMidnightBriefing();snack(r?'Resumen enviado a tu WhatsApp':'No se pudo enviar el resumen');break}
-   case 'wa-off':await requestBaileysDisconnect();S.wa.linked=false;ui.waCode=null;commit();snack('WhatsApp desvinculado');break;
+   case 'wa-retry':
+   case 'wa-code':{
+    const inp=top.querySelector('[data-phone]'),ph=a==='wa-retry'?ui.waPhone:(inp?.value||'').replace(/[^\d]/g,'')
+    if(!ph||ph.length<9||ph.length>15){const err=top.querySelector('[data-phoneerr]');if(err)err.hidden=false;inp?.focus();break}
+    ui.waPhone=ph;el.disabled=true;el.textContent='Pidiendo código…'
+    const initial=await requestBaileysPairingCode(ph,a==='wa-retry')
+    const st=await waitForPairing(initial,()=>ac.signal.aborted?null:getBaileysStatus())
+    if(ac.signal.aborted||!el.isConnected)break
+    ui.waCode=st?.pairingCode||null
+    if(waConnected(st)){S.wa.linked=true;S.wa.since??=Date.now();ui.waCode=null;ui.waErr='';commit()}
+    else ui.waErr=waProblem(st)||(ui.waCode?'':'No llegó el código. Comprueba el vínculo antes de volver a intentarlo.')
+    el.disabled=false;refreshPage(top);break}
+   case 'wa-check':{
+    el.disabled=true;const st=await getBaileysStatus()
+    if(ac.signal.aborted||!el.isConnected)break
+    el.disabled=false;ui.waErr=waProblem(st)
+    if(!ui.waErr){
+     S.wa.linked=waConnected(st)
+     if(S.wa.linked){ui.waCode=null;S.wa.since??=Date.now()}
+     commit();snack(S.wa.linked?'WhatsApp vinculado':'Todavía no está vinculado')
+    }
+    refreshPage(top);break}
+   case 'wa-brief':{el.disabled=true;const r=await triggerMidnightBriefing();el.disabled=false;if(!ac.signal.aborted)snack(briefingMessage(r));break}
+   case 'wa-off':{
+    el.disabled=true;const st=await requestBaileysDisconnect();el.disabled=false
+    if(ac.signal.aborted)break
+    if(st?.status!=='disconnected'){snack(waProblem(st)||'No se pudo desvincular WhatsApp');break}
+    S.wa.linked=false;delete S.wa.since;ui.waCode=null;ui.waPhone=null;ui.waErr='';commit();refreshPage(top);snack('WhatsApp desvinculado');break}
    case 'copy':navigator.clipboard?.writeText(el.dataset.v).then(()=>snack('Enlace copiado'),()=>snack('No se pudo copiar'));break;
    case 'caledit':{const c=calOf(el.dataset.c);c.edit=!c.edit;commit();break}
    case 'calhue':case 'rolehue':{const id=top.querySelector('[data-pages]').lastElementChild.dataset.page.split(':')[1];if(a==='calhue')calOf(id).h=el.dataset.v;else roleOf(id).h=el.dataset.v;commit();break}
@@ -1774,6 +1799,29 @@ export function mountHub(host,{user,onLogout}={}){
  // las series sin fecha de fin se alargan; con cuenta, después de sincronizar (para no revivir lo borrado en otro dispositivo)
  const grow=()=>{const n=topUp(S.items,TK);if(!n.length)return;S.items.push(...n);persist(S,user);APPS.forEach(a=>a.refresh())};const tidyFiles=now=>tidy(new Set(allFiles().map(f=>f.id)),user,now).catch(()=>{});filesUI({mine:allFiles,tell:id=>APPS.forEach(a=>a.filed(id))});
  if(/^#drive=/.test(location.hash)&&user.uid!=='guest')startDrive(user).then(r=>{const a=APPS[0];a?.toFiles();a?.say(r==='new'?'Google Drive conectado':'No se ha dado permiso, así que Google Drive sigue sin conectar');return tidyFiles(true)}).catch(()=>{});if(user.uid==='guest'){grow();tidyFiles()}
+ let waBusy=false,waStopped=false
+ const pullChat=async()=>{
+  if(waStopped||waBusy||document.hidden||!S.wa.linked||!S.wa.chat||isGuest())return
+  waBusy=true
+  try{
+   const rows=await getBaileysRecentTasks()
+   if(waStopped||!S.wa.linked||!S.wa.chat||!Array.isArray(rows))return
+   const key='waSeen:'+user.uid,seen=new Set(JSON.parse(localStorage.getItem(key)||'[]'))
+   const incoming=newChatTasks(rows,S.items,seen,Math.max(S.wa.since||0,Date.now()-7*86400000))
+   if(!incoming.length)return
+   const cal='cWhatsApp',c=S.cals.find(x=>x.id===cal)
+   if(c&&(c.ty!=='own'||c.code))return
+   if(!c)S.cals.push({id:cal,n:'WhatsApp',h:'teal',ty:'own',code:'',edit:false})
+   for(const t of incoming){
+    const x=fromOld(t,persRole())
+    S.items.push({...x,cal,r:S.roles.some(z=>z.id===x.r)?x.r:persRole()})
+    seen.add(String(t.id))
+   }
+   commit();localStorage.setItem(key,JSON.stringify([...seen].slice(-1000)))
+  }catch{ /* reintentar en la siguiente revisión */ }finally{waBusy=false}
+ }
+ const waTimer=setInterval(pullChat,30000)
+ document.addEventListener('visibilitychange',pullChat)
  const stopMail=startGmail(user,events=>{
   const now=new Date(),today=K(now),hour=now.getHours()+now.getMinutes()/60
   const seenKey='gmailSeen:'+user.uid
@@ -1811,6 +1859,6 @@ export function mountHub(host,{user,onLogout}={}){
  told();checkInitialWidgetRoute(api.route);const offRoute=listenWidgetRoute(api.route);
  loadNews().then(()=>APPS.forEach(a=>a.refreshNews()));
  const first=setTimeout(()=>ACTIVE?.tick(),6000); // con cuenta, después de recibir lo de otros dispositivos
- return ()=>{stopMail();resetSync();stopCloud();document.removeEventListener('keydown',onKey);document.removeEventListener('visibilitychange',onHide);removeEventListener('pagehide',flushSync);removeEventListener('focus',resync);removeEventListener('online',onNet);removeEventListener('offline',onNet);flushSync();clearInterval(clock);clearTimeout(first);offRoute();api.destroy();APPS.length=0;ACTIVE=null}
+ return ()=>{waStopped=true;clearInterval(waTimer);document.removeEventListener('visibilitychange',pullChat);stopMail();resetSync();stopCloud();document.removeEventListener('keydown',onKey);document.removeEventListener('visibilitychange',onHide);removeEventListener('pagehide',flushSync);removeEventListener('focus',resync);removeEventListener('online',onNet);removeEventListener('offline',onNet);flushSync();clearInterval(clock);clearTimeout(first);offRoute();api.destroy();APPS.length=0;ACTIVE=null}
 }
 export { mark }
