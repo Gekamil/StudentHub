@@ -42,7 +42,7 @@ export function startGmail(user, add, say) {
         await request('stop')
         if (live()) say('Gmail desconectado en este navegador')
       } else {
-        if (!confirm('Google solicitará acceso de lectura a tu correo. StudentHub procesará en su servidor asuntos y fragmentos de hasta 20 correos recientes por revisión. Guardará solo el tipo, fecha y hora en un calendario privado sincronizado. Se usará la hora local y una duración de una hora. ¿Conectar Gmail?')) return
+        if (!confirm('Google solicitará acceso de lectura a tu correo. StudentHub procesará en su servidor asuntos, fragmentos y, para detectar invitaciones .ics, el contenido MIME de mensajes de hasta 1 MiB de hasta 20 correos recientes por revisión. Guardará solo el tipo, fecha y hora en un calendario privado sincronizado. Sin invitación se usará la hora local y una duración de una hora. ¿Conectar Gmail?')) return
         const {url} = await request('start')
         if (live()) location.assign(url)
       }
