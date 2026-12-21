@@ -1,3 +1,4 @@
+import { calendarEvent, alreadyScheduled } from './mail-calendar'
 import { gmailWeb, gmailSettings, startGmail } from './gmail'
 // Motor de la interfaz de StudentHub (portado de design/remix.html).
 // La vista se dibuja con plantillas y delegación de eventos; los datos viven en ./store.js.
@@ -1778,12 +1779,13 @@ export function mountHub(host,{user,onLogout}={}){
   const seenKey='gmailSeen:'+user.uid
   const seen=new Set(JSON.parse(localStorage.getItem(seenKey)||'[]'))
   let count=0
-  for(const event of events){
-   if(seen.has(event.id)||event.day<today||(event.day===today&&event.s<=hour))continue
+  for(const candidate of events){
+   const event=calendarEvent(candidate)
+   if(!event||seen.has(event.id)||event.day<today||(event.day===today&&event.s<=hour))continue
    const cal='cGmail',existing=S.cals.find(c=>c.id===cal)
    if(existing&&(existing.ty!=='own'||existing.code))continue
    seen.add(event.id)
-   if(S.items.some(x=>x.id===event.id||(x.t===event.t&&x.day===event.day&&x.s===event.s)))continue
+   if(alreadyScheduled(S.items,event))continue
    if(!existing)S.cals.push({id:cal,n:'Gmail',h:'teal',ty:'own',code:'',edit:false})
    S.items.push({...event,cal,r:persRole(),ty:'ev',sub:'',o:99})
    count++

@@ -1,3 +1,4 @@
+import { invitation } from '../server/mail-invite.js'
 import crypto from 'node:crypto'
 import { verifyIdToken } from '../server/id-token.js'
 import { mailEvent } from '../server/mail-event.js'
@@ -39,13 +40,28 @@ async function scan(access) {
     return res.json()
   }
   const q = 'in:inbox newer_than:7d -in:spam -in:trash -category:promotions -category:social -category:forums -from:me {subject:examen subject:parcial subject:tutoría subject:entrega subject:reunión subject:entrevista subject:cita subject:reserva subject:exam subject:meeting subject:deadline subject:appointment subject:booking subject:interview subject:"fecha límite"}'
-  const {messages=[]} = await get('?'+new URLSearchParams({q,maxResults:'20',includeSpamTrash:'false'}))
+  const list = async query => (await get('?'+new URLSearchParams({q:query,maxResults:'20',includeSpamTrash:'false'}))).messages || []
+  const [invites,normal] = await Promise.all([list(q.split('{')[0]+'filename:ics'),list(q)])
+  const ids = new Set(invites.map(m=>m.id))
+  const messages = [...invites,...normal.filter(m=>!ids.has(m.id))].slice(0,20)
   const events = []
+  const query = 'format=full&fields=snippet,payload(headers),labelIds,sizeEstimate'
   for (let i=0;i<messages.length;i+=5) {
     await Promise.all(messages.slice(i,i+5).map(async ({id}) => {
-      const msg = await get('/'+encodeURIComponent(id)+'?format=full&fields=snippet,payload(headers),labelIds')
+      const msg = await get('/'+encodeURIComponent(id)+'?' + query)
       if (!msg.labelIds?.includes('INBOX') || msg.labelIds.some(x=>['SPAM','TRASH','CATEGORY_PROMOTIONS','CATEGORY_SOCIAL','CATEGORY_FORUMS'].includes(x))) return
       const subject = msg.payload?.headers?.find(h=>h.name.toLowerCase()==='subject')?.value || ''
+      if (ids.has(id)) {
+        if (!(msg.sizeEstimate<=1048576)) return
+        const path = '/'+encodeURIComponent(id)
+        const full = await get(path+'?format=full&fields=payload')
+        const invite = await invitation(full.payload,subject,msg.snippet || '',async aid=>{
+          const file = await get(path+'/attachments/'+encodeURIComponent(aid))
+          return file.data
+        })
+        if (invite) events.push(invite)
+        return
+      }
       const event = mailEvent(subject,msg.snippet || '')
       if (event) events.push({...event,id:'gm'+crypto.createHash('sha256').update(id).digest('hex').slice(0,24)})
     }))
