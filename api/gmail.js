@@ -69,7 +69,8 @@ async function scan(access) {
   return events
 }
 
-export default async function gmail(req,res) {
+export function makeGmailHandler(verify) {
+ return async function gmail(req,res) {
   res.setHeader('Cache-Control','no-store')
   res.setHeader('Referrer-Policy','no-referrer')
   if (!client_id || !client_secret) return res.status(503).json({error:'config'})
@@ -87,7 +88,7 @@ export default async function gmail(req,res) {
     } catch { return done('error') }
   }
   if (req.method!=='POST' || req.headers.origin!==origin) return res.status(403).end()
-  const user = await verifyIdToken((req.headers.authorization||'').replace(/^Bearer /,''))
+  const user = await verify((req.headers.authorization||'').replace(/^Bearer /,''))
   if (!user?.sub) return res.status(401).end()
   const op = req.body?.op
   if (op==='start') {
@@ -115,3 +116,6 @@ export default async function gmail(req,res) {
     return res.json({on:true,events:await scan(g.access_token)})
   } catch { return res.status(502).json({error:'google'}) }
 }
+
+}
+export default makeGmailHandler(verifyIdToken)

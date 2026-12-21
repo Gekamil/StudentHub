@@ -1750,7 +1750,7 @@ export async function startBaileysConnection(phoneNumber = null, forceRefresh = 
 
   // 2. Si ya hay un código de vinculación listo para el MISMO número y el socket sigue vivo, devolverlo sin matar el socket
   if (!forceRefresh && sock && currentStatus.status === 'pairing_code_ready' && currentStatus.pairingCode) {
-    if (cleanPhone && currentStatus.phone === `+${cleanPhone}`) {
+    if (cleanPhone && currentStatus.phone === `+${cleanPhone}` && Date.now()-currentStatus.lastUpdated<45000) {
       return currentStatus
     }
   }
@@ -1785,7 +1785,7 @@ export async function startBaileysConnection(phoneNumber = null, forceRefresh = 
 
   // Limpiar credenciales previas SOLO cuando el usuario solicita refresco forzado explícito
   // o cuando no hay sesión registrada y se solicita un teléfono diferente
-  if (forceRefresh) {
+  if (forceRefresh && !hasRegisteredSession) {
     try {
       fs.rmSync(AUTH_DIR, { recursive: true, force: true })
       await clearAuthFromFirestore().catch(() => {})
@@ -1833,12 +1833,13 @@ export async function startBaileysConnection(phoneNumber = null, forceRefresh = 
 
     // Si se solicita emparejamiento por código de teléfono en el mismo móvil
     if (cleanPhone && !sock.authState.creds.registered) {
+      const pairingSocket = sock
       ;(async () => {
         try {
           // Esperar activamente hasta que el websocket esté abierto
           let wsReady = false
           for (let i = 0; i < 40; i++) {
-            if (!sock) return
+            if (sock !== pairingSocket) return
             if (sock.ws?.isOpen) {
               wsReady = true
               break
@@ -1849,19 +1850,19 @@ export async function startBaileysConnection(phoneNumber = null, forceRefresh = 
           // Margen de seguridad para completar la negociación inicial del canal de transporte
           await new Promise((r) => setTimeout(r, 500))
 
-          if (sock && !sock.authState.creds.registered) {
+          if (sock === pairingSocket && !sock.authState.creds.registered) {
             let code = null
             try {
               code = await sock.requestPairingCode(cleanPhone)
             } catch (firstErr) {
               console.warn('[Baileys]: Primer intento de código de vinculación, reintentando...', firstErr.message)
               await new Promise((r) => setTimeout(r, 1200))
-              if (sock && !sock.authState.creds.registered) {
+              if (sock === pairingSocket && !sock.authState.creds.registered) {
                 code = await sock.requestPairingCode(cleanPhone)
               }
             }
 
-            if (code) {
+            if (code && sock === pairingSocket && currentStatus.status !== 'connected') {
               code = code?.match(/.{1,4}/g)?.join('-') || code
               currentStatus = {
                 status: 'pairing_code_ready',
@@ -1873,11 +1874,12 @@ export async function startBaileysConnection(phoneNumber = null, forceRefresh = 
                 lastUpdated: Date.now(),
               }
               broadcastStatusUpdate(currentStatus)
-              console.log(`[Baileys]: Código de vinculación generado para +${cleanPhone}: ${code}`)
+              console.log('[Baileys]: Código de vinculación generado.')
             }
           }
         } catch (pairingErr) {
-          console.error('[Baileys Pairing Code Error]:', pairingErr)
+          if (sock !== pairingSocket || currentStatus.status === 'connected') return
+          console.error('[Baileys Pairing Code Error]:', pairingErr.name)
           currentStatus = {
             ...currentStatus,
             status: 'disconnected',
@@ -2567,6 +2569,13 @@ export function handleBaileysApiRoute(req, res) {
     return true
   }
   if (pathname.startsWith('/api/baileys/')) {
+    res.setHeader('Cache-Control','no-store')
+    if (!process.env.WA_OWNER_EMAIL?.trim()) {
+      res.statusCode=503
+      res.setHeader('Content-Type','application/json')
+      res.end(JSON.stringify({error:'WhatsApp sin configurar'}))
+      return true
+    }
     isWaOwner(req).then((ok) => {
       if (ok && handleBaileysRoute(req, res, pathname, parsedUrl)) return
       res.statusCode = ok ? 404 : 403
