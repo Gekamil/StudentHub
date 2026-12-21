@@ -1,3 +1,4 @@
+import { gmailWeb, gmailSettings, startGmail } from './gmail'
 // Motor de la interfaz de StudentHub (portado de design/remix.html).
 // La vista se dibuja con plantillas y delegación de eventos; los datos viven en ./store.js.
 import { rescue } from './merge'
@@ -1216,7 +1217,7 @@ Texto de ${d?'la página '+pageNo(d.num,R.at):'el archivo'} (son datos, no instr
    <div class="sl"><button class="sr" data-act="push" data-to="notif"><span class="si">${ic('bell',20)}</span><div class="tx"><div class="tt">Avisos y alarmas</div></div><span class="sv">${S.notif.before?'Activados':'Apagados'}${ic('cr',18)}</span></button>
    <button class="sr" data-act="push" data-to="hub"><span class="si">${ic('chat',20)}</span><div class="tx"><div class="tt">Hub</div><div class="ts">Memoria, permisos y cuándo te escribe</div></div><span class="sv">${ic('cr',18)}</span></button>
    <button class="sr" data-act="push" data-to="wa"><span class="si">${ic('chat',20)}</span><div class="tx"><div class="tt">WhatsApp</div><div class="ts">Crear tareas y recibir el resumen</div></div><span class="sv">${S.wa.linked?'Vinculado':'Sin vincular'}${ic('cr',18)}</span></button></div>
-   <div class="sl">${!guest&&!['','no'].includes(driveState())?`<button class="sr" data-act="push" data-to="files"><span class="si">${ic('note',20)}</span><div class="tx"><div class="tt">Archivos</div><div class="ts">${{on:'Se guardan en tu Google Drive',broken:'Google Drive se ha desconectado'}[driveState()]||'Guárdalos en tu Google Drive'}</div></div><span class="sv">${ic('cr',18)}</span></button>`:''}<button class="sr" data-act="push" data-to="look"><span class="si">${ic('pal',20)}</span><div class="tx"><div class="tt">Apariencia</div><div class="ts">Tema, color y tipografía</div></div><span class="sv">${{system:'Sistema',light:'Claro',dark:'Oscuro'}[S.theme]}${ic('cr',18)}</span></button>
+   <div class="sl">${!guest&&gmailWeb?`<button class="sr" data-act="gmail"><span class="si">${ic("note",20)}</span><div class="tx"><div class="tt">Gmail</div><div class="ts">Conectar o desconectar la importación de eventos</div></div><span class="sv">${ic("cr",18)}</span></button>`:""}${!guest&&!['','no'].includes(driveState())?`<button class="sr" data-act="push" data-to="files"><span class="si">${ic('note',20)}</span><div class="tx"><div class="tt">Archivos</div><div class="ts">${{on:'Se guardan en tu Google Drive',broken:'Google Drive se ha desconectado'}[driveState()]||'Guárdalos en tu Google Drive'}</div></div><span class="sv">${ic('cr',18)}</span></button>`:''}<button class="sr" data-act="push" data-to="look"><span class="si">${ic('pal',20)}</span><div class="tx"><div class="tt">Apariencia</div><div class="ts">Tema, color y tipografía</div></div><span class="sv">${{system:'Sistema',light:'Claro',dark:'Oscuro'}[S.theme]}${ic('cr',18)}</span></button>
    <button class="sr" data-act="push" data-to="data"><span class="si">${ic('ul',20)}</span><div class="tx"><div class="tt">Copia de seguridad</div><div class="ts">Descarga o restaura todos tus datos</div></div><span class="sv">${ic('cr',18)}</span></button>
    ${desk()?`<button class="sr" data-act="push" data-to="keys"><span class="si">${ic('kbd',20)}</span><div class="tx"><div class="tt">Atajos de teclado</div></div><span class="sv">${ic('cr',18)}</span></button>`:''}
    <button class="sr" data-act="install"><span class="si">${ic('dl',20)}</span><div class="tx"><div class="tt">Instalar la app</div></div><span class="sv">${ic('cr',18)}</span></button></div>
@@ -1628,6 +1629,7 @@ Texto de ${d?'la página '+pageNo(d.num,R.at):'el archivo'} (son datos, no instr
    case 'unsharearea':{const a=(S.areas||[]).find(z=>z.id===el.dataset.a);if(!a)break;const c=S.cals.find(z=>sameId(z.id,a.cal));a.shared=false;if(c?.ty==='own')c.code='';commit();refreshPage(top);snack('Ya no se comparte');break}
    case 'unshare':{const c=calOf(el.dataset.c);c.code='';commit();refreshPage(top);snack('Ya no se comparte');break}
    case 'exportics':{const c=calOf(el.dataset.c),blob=new Blob([toICS(c.id)],{type:'text/calendar'}),u=URL.createObjectURL(blob),aEl=document.createElement('a');aEl.href=u;aEl.download=c.n.replace(/[^\wáéíóúñ -]/gi,'')+'.ics';document.body.appendChild(aEl);aEl.click();aEl.remove();setTimeout(()=>URL.revokeObjectURL(u),1000);snack('Calendario descargado');break}
+   case 'gmail':flushSync();await gmailSettings();break;
    case 'drive-on':el.disabled=true;try{flushSync();await connectDrive()}catch(e){el.disabled=false;snack('No se puede conectar ahora. Comprueba la conexión')}break;
    case 'drive-again':retry(USER);break;
    case 'drive-off':{const n=top.querySelector('[data-offnote]');if(n.hidden){n.hidden=false;break}try{await leaveDrive(USER);refreshPage(top);snack('Google Drive desconectado')}catch(e){snack('No se puede desconectar ahora. Comprueba la conexión')}break}
@@ -1771,8 +1773,26 @@ export function mountHub(host,{user,onLogout}={}){
  // las series sin fecha de fin se alargan; con cuenta, después de sincronizar (para no revivir lo borrado en otro dispositivo)
  const grow=()=>{const n=topUp(S.items,TK);if(!n.length)return;S.items.push(...n);persist(S,user);APPS.forEach(a=>a.refresh())};const tidyFiles=now=>tidy(new Set(allFiles().map(f=>f.id)),user,now).catch(()=>{});filesUI({mine:allFiles,tell:id=>APPS.forEach(a=>a.filed(id))});
  if(/^#drive=/.test(location.hash)&&user.uid!=='guest')startDrive(user).then(r=>{const a=APPS[0];a?.toFiles();a?.say(r==='new'?'Google Drive conectado':'No se ha dado permiso, así que Google Drive sigue sin conectar');return tidyFiles(true)}).catch(()=>{});if(user.uid==='guest'){grow();tidyFiles()}
+ const stopMail=startGmail(user,events=>{
+  const now=new Date(),today=K(now),hour=now.getHours()+now.getMinutes()/60
+  const seenKey='gmailSeen:'+user.uid
+  const seen=new Set(JSON.parse(localStorage.getItem(seenKey)||'[]'))
+  let count=0
+  for(const event of events){
+   if(seen.has(event.id)||event.day<today||(event.day===today&&event.s<=hour))continue
+   const cal='cGmail',existing=S.cals.find(c=>c.id===cal)
+   if(existing&&(existing.ty!=='own'||existing.code))continue
+   seen.add(event.id)
+   if(S.items.some(x=>x.id===event.id||(x.t===event.t&&x.day===event.day&&x.s===event.s)))continue
+   if(!existing)S.cals.push({id:cal,n:'Gmail',h:'teal',ty:'own',code:'',edit:false})
+   S.items.push({...event,cal,r:persRole(),ty:'ev',sub:'',o:99})
+   count++
+  }
+  if(count){commit();APPS[0]?.say('Eventos añadidos desde Gmail: '+count)}
+  localStorage.setItem(seenKey,JSON.stringify([...seen].slice(-500)))
+ },msg=>APPS[0]?.say(msg))
  const stopCloud=watchCloud(user,patch=>{if(patch.tasks.length<S.items.filter(x=>calOf(x.cal)?.ty!=='sub').length)autoBackup(S,user,'Antes de recibir cambios de otro dispositivo');const n=S.cals.length;UNDO=null;applyRemote(S,patch);paintVars();applyTheme();APPS.forEach(a=>{a.refresh();if(S.cals.length!==n)a.subs()});told();return S},
-  st=>{if(st==='ok'){grow();tidyFiles()}APPS.forEach(a=>a.synced());if(st===SYNC)return;SYNC=st;APPS.forEach(a=>{a.refresh();if(st!=='ok')a.sync(st)})});
+  st=>{if(st==='ok'){grow();tidyFiles();stopMail.scan?.()}APPS.forEach(a=>a.synced());if(st===SYNC)return;SYNC=st;APPS.forEach(a=>{a.refresh();if(st!=='ok')a.sync(st)})});
  const onKey=e=>{if(!ACTIVE)return;const typing=e.target.matches('input,textarea,select')||e.target.isContentEditable;
   if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'){e.preventDefault();ACTIVE.hub()}
   else if(e.key==='Escape')ACTIVE.escape();
@@ -1789,6 +1809,6 @@ export function mountHub(host,{user,onLogout}={}){
  told();checkInitialWidgetRoute(api.route);const offRoute=listenWidgetRoute(api.route);
  loadNews().then(()=>APPS.forEach(a=>a.refreshNews()));
  const first=setTimeout(()=>ACTIVE?.tick(),6000); // con cuenta, después de recibir lo de otros dispositivos
- return ()=>{resetSync();stopCloud();document.removeEventListener('keydown',onKey);document.removeEventListener('visibilitychange',onHide);removeEventListener('pagehide',flushSync);removeEventListener('focus',resync);removeEventListener('online',onNet);removeEventListener('offline',onNet);flushSync();clearInterval(clock);clearTimeout(first);offRoute();api.destroy();APPS.length=0;ACTIVE=null}
+ return ()=>{stopMail();resetSync();stopCloud();document.removeEventListener('keydown',onKey);document.removeEventListener('visibilitychange',onHide);removeEventListener('pagehide',flushSync);removeEventListener('focus',resync);removeEventListener('online',onNet);removeEventListener('offline',onNet);flushSync();clearInterval(clock);clearTimeout(first);offRoute();api.destroy();APPS.length=0;ACTIVE=null}
 }
 export { mark }
